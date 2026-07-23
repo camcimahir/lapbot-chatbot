@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LapBot &middot; Laptop Finder Assistant</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="chat-shell">
+      <!-- Header -->
+      <header class="chat-header">
+        <div class="avatar">🤖</div>
+        <div class="header-text">
+          <h1>LapBot</h1>
+          <span class="status"><span class="dot"></span> Laptop-finder assistant</span>
+        </div>
+        <button id="restart-btn" class="restart-btn" title="Start over">↻ Restart</button>
+      </header>
+
+      <!-- Demo disclaimer so reviewers know the catalog isn't real -->
+      <div class="disclaimer">
+        ⚠️ Demo only: laptop names, specs &amp; prices are <strong>fictional and LLM-generated</strong>, not real products.
+      </div>
+
+      <!-- Messages -->
+      <main id="messages" class="messages" aria-live="polite"></main>
+
+      <!-- Quick-reply options -->
+      <div id="options" class="options"></div>
+
+      <!-- Text input -->
+      <form id="input-form" class="input-bar" autocomplete="off">
+        <input
+          id="user-input"
+          type="text"
+          placeholder="Type your answer, or tap an option above..."
+          aria-label="Type your answer"
+        />
+        <button type="submit" aria-label="Send">➤</button>
+      </form>
+    </div>
+
+    <!-- Load logic first, UI controller last -->
+    <script src="laptops.js"></script>
+    <script src="recommender.js"></script>
+    <script src="chatbot.js"></script>
+    <script src="ui.js"></script>
+  </body>
+</html>

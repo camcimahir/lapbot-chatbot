@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>LapBot engine tests</title>
+    <style>
+      body { font-family: monospace; background: #0f172a; color: #e2e8f0; padding: 20px; }
+      .pass { color: #4ade80; }
+      .fail { color: #f87171; }
+      h2 { color: #93c5fd; }
+      pre { background: #1e293b; padding: 10px; border-radius: 8px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>LapBot engine self-test</h1>
+    <div id="out"></div>
+
+    <script src="laptops.js"></script>
+    <script src="recommender.js"></script>
+    <script src="chatbot.js"></script>
+    <script>
+      const out = document.getElementById("out");
+      let passed = 0, failed = 0;
+      function log(html) { out.insertAdjacentHTML("beforeend", html); }
+      function assert(name, cond, detail) {
+        if (cond) { passed++; log(`<div class="pass">PASS &mdash; ${name}</div>`); }
+        else { failed++; log(`<div class="fail">FAIL &mdash; ${name} :: ${detail || ""}</div>`); }
+      }
+
+      // Answer every question via buttons; return the response after the last one
+      // (which is the confirmation payload) plus the bot instance.
+      function fill(answers) {
+        const bot = new LaptopBot();
+        let r = bot.begin();
+        const path = [];
+        let guard = 0;
+        while (r.question && guard++ < 25) {
+          const q = r.question;
+          const val = answers[q.key];
+          if (val === undefined) { path.push("MISSING:" + q.key); break; }
+          path.push(q.key + "=" + val);
+          r = bot.answer(val, true);
+        }
+        return { bot, confirmResp: r, path };
+      }
+
+      // ---- 1. Casual touchscreen (happy path) ----
+      let { bot, confirmResp, path } = fill({ use: "casual", formFactor: "touchscreen", size: "small", battery: "long", budget: "mid" });
+      let rec = bot.confirm();
+      log(`<h2>Casual touchscreen</h2><pre>${path.join("  ->  ")}\nconfirm? ${confirmResp.confirm}\nBEST: ${rec.recommendation[0].laptop.name}\nreasons: ${rec.recommendation[0].reasons.join(", ")}</pre>`);
+      assert("reaches confirmation", confirmResp.confirm === true);
+      assert("confirm yields a recommendation (no conflict)", !!rec.recommendation);
+      assert("reasons show inches", rec.recommendation[0].reasons.some(r => r.includes('"')));
+      assert("reasons show battery hours", rec.recommendation[0].reasons.some(r => /\dh battery/.test(r)));
+      assert("no 'budget' chip in reasons", !rec.recommendation[0].reasons.some(r => r.toLowerCase().includes("budget")));
+
+      // ---- 2. Dev macOS heavy (happy path, product exists) ----
+      ({ bot } = fill({ use: "dev", os: "macos", hardware: "max-gpu", size: "large", battery: "long", budget: "high" }));
+      rec = bot.confirm();
+      log(`<h2>Dev macOS max-gpu large long high</h2><pre>BEST: ${rec.recommendation && rec.recommendation[0].laptop.name}</pre>`);
+      assert("no conflict when a matching product exists", !!rec.recommendation && !rec.conflict);
+      assert("best match runs macOS", rec.recommendation[0].laptop.os === "macos");
+
+      // ---- 2b. OS strictness: Linux must come first; other OS only as warned alt ----
+      ({ bot } = fill({ use: "dev", os: "linux", hardware: "mid-gpu", size: "medium", battery: "medium", budget: "mid" }));
+      rec = bot.confirm();
+      log(`<h2>Dev Linux (strict OS)</h2><pre>${rec.recommendation.map(r => `${r.laptop.name} [${r.laptop.os}]${r.osMismatch ? " ⚠OS" : ""}`).join("\n")}</pre>`);
+      assert("top match runs Linux", rec.recommendation[0].laptop.os === "linux", rec.recommendation[0].laptop.os);
+      assert("top match is NOT OS-flagged", rec.recommendation[0].osMismatch === false);
+      assert("any non-Linux result is warned as OS mismatch", rec.recommendation.every(r => r.laptop.os === "linux" || r.osMismatch === true));
+
+      // ---- 3. Gaming hardcore 240 (happy path) ----
+      ({ bot } = fill({ use: "gaming", performance: "hardcore", refresh: "240", size: "large", battery: "short", budget: "high" }));
+      rec = bot.confirm();
+      assert("gaming best match has >=240Hz", rec.recommendation[0].laptop.refreshRate >= 240);
+
+      // ---- 4. CONFLICT: high-end dev on a low budget ----
+      ({ bot, confirmResp } = fill({ use: "dev", os: "windows", hardware: "max-gpu", size: "medium", battery: "short", budget: "low" }));
+      let c = bot.confirm();
+      log(`<h2>CONFLICT: max-gpu dev + low budget</h2><pre>conflict? ${c.conflict}\noptions: ${c.options && c.options.map(o=>o.value).join(", ")}</pre>`);
+      assert("low-budget high-end dev is a conflict", c.conflict === true);
+      assert("budget offered as a fix", c.options.some(o => o.value === "budget"));
+      assert("performance NOT offered (budget is the binding constraint)", !c.options.some(o => o.value === "performance"));
+      let resolved = bot.resolveConflict("budget");
+      log(`<pre>after increasing budget -> ${resolved.recommendation ? "BEST: " + resolved.recommendation[0].laptop.name : "still conflict"}\nnote: ${resolved.note}</pre>`);
+      assert("increasing budget resolves the conflict", !!resolved.recommendation);
+      assert("resolution note mentions budget", /budget/i.test(resolved.note || ""));
+
+      // ---- 5. CONFLICT: powerful, tiny AND long battery ----
+      ({ bot } = fill({ use: "gaming", performance: "hardcore", refresh: "120", size: "small", battery: "long", budget: "high" }));
+      c = bot.confirm();
+      log(`<h2>CONFLICT: hardcore + small + long battery</h2><pre>conflict? ${c.conflict}\noptions: ${c.options && c.options.map(o=>o.value).join(", ")}</pre>`);
+      assert("small+powerful+long-battery is a conflict", c.conflict === true);
+      assert("size offered as a fix", c.options.some(o => o.value === "size"));
+      assert("battery offered as a fix", c.options.some(o => o.value === "battery"));
+      // resolve step by step
+      let step = bot.resolveConflict("size");
+      if (step.conflict) step = bot.resolveConflict("battery");
+      log(`<pre>after size+battery -> ${step.recommendation ? "BEST: " + step.recommendation[0].laptop.name : "still conflict"}\nnote: ${step.note}</pre>`);
+      assert("relaxing size then battery resolves it", !!step.recommendation, JSON.stringify(step.options || []));
+
+      // ---- 6. Invalid input handling ----
+      const b = new LaptopBot();
+      b.begin();
+      let inv = b.answer("banana smoothie", false);
+      assert("invalid free-text returns error", inv.error === true);
+      assert("invalid input re-asks same question", inv.question && inv.question.key === "use");
+      b.answer("I want to do some coding", false);
+      assert("fuzzy 'coding' maps to dev branch", b.answers.use === "dev", b.answers.use);
+
+      // ---- 7. Back navigation ----
+      const b2 = new LaptopBot();
+      b2.begin();
+      b2.answer("gaming", true);
+      b2.answer("hardcore", true);
+      assert("can go back", b2.canGoBack() === true);
+      let back = b2.back();
+      assert("back re-asks performance", back.question && back.question.key === "performance");
+      assert("performance answer cleared", b2.answers.performance === undefined);
+
+      // ---- 8. Edit a single answer via goBackTo ----
+      const b3 = new LaptopBot();
+      b3.begin();
+      ["gaming","mainstream","120","medium","medium","mid"].forEach((v) => b3.answer(v, true));
+      let g = b3.goBackTo("size");
+      assert("editing size re-asks size", g.question && g.question.key === "size");
+      assert("editing size keeps battery answer", b3.answers.battery === "medium", b3.answers.battery);
+      assert("editing size keeps budget answer", b3.answers.budget === "mid", b3.answers.budget);
+
+      // ---- 9. Over-budget flag (unit test on scorer) ----
+      const pricey = LAPTOPS.find(l => l.priceTier === "high");
+      const r9 = scoreLaptop(pricey, { budget: "low" });
+      assert("expensive laptop flagged over budget", r9.overBudget === true);
+      assert("over-budget carries an amount", r9.overBudgetBy > 0);
+
+      // ---- Summary ----
+      log(`<h2 id="summary">Summary: <span class="${failed ? 'fail' : 'pass'}">${passed} passed, ${failed} failed</span></h2>`);
+      document.title = failed ? `FAIL (${failed})` : `ALL PASS (${passed})`;
+    </script>
+  </body>
+</html>
