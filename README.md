@@ -47,8 +47,7 @@ graph TD
     B -.->|invalid input| I["Re-ask with valid options"]
 ```
 
-<details>
-<summary>Detailed version of the flow</summary>
+### Detailed version of the flow
 
 ```mermaid
 graph TD
@@ -97,8 +96,6 @@ graph TD
     AnyQuestion["Any question"] -.->|"Invalid input"| Err1["'Please pick one of the options below'<br>(re-ask same question)"]
     Err1 -.-> AnyQuestion
 ```
-
-</details>
 
 ## Setup
 
