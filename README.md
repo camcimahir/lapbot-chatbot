@@ -11,7 +11,7 @@ outcome and reevaluate and understand the options based on that as well.
 <!-- Add your two screenshots here. Update the file names/extensions if they differ. -->
 | Initial screen | Conflict / failure example |
 |---|---|
-| ![Initial screen](<initlial.png>) | ![Conflict example](<failure example.png>) |
+| ![Initial screen](initial-question.png) | ![Conflict example](failure-example.png) |
 
 > Note: the laptop data is fictional and LLM-generated for this demo (not a real product feed).
 
